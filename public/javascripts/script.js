@@ -1,4 +1,3 @@
-cat << 'EOF' > public / javascripts / app.js
 const state = {
     token: localStorage.getItem('escloud_token') || null,
     user: JSON.parse(localStorage.getItem('escloud_user') || 'null'),
@@ -407,4 +406,3 @@ document.getElementById('form-file-password').addEventListener('submit', async (
 });
 
 syncAuthUI();
-EOF
