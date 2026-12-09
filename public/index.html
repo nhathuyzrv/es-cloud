@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="vi">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ESCloud</title>
+    <link rel="stylesheet" href="/stylesheets/style.css">
+</head>
+
+<body>
+    <div class="layout">
+        <aside class="sidebar">
+            <div class="sidebar-top">
+                <div class="brand">ESCloud</div>
+                <nav class="nav-list">
+                    <button type="button" class="nav-item active" data-target="encrypt">Mã hóa</button>
+                    <button type="button" class="nav-item" data-target="decrypt">Giải mã</button>
+                    <button type="button" class="nav-item hidden" id="nav-my-files" data-target="my-files">File của
+                        tôi</button>
+                </nav>
+            </div>
+            <div class="sidebar-bottom" id="auth-guest-box">
+                <button type="button" class="btn btn-secondary full-width" id="btn-open-register">Đăng ký</button>
+                <button type="button" class="btn btn-primary full-width" id="btn-open-login">Đăng nhập</button>
+            </div>
+            <div class="sidebar-bottom hidden" id="auth-user-box">
+                <div class="user-display" id="user-fullname"></div>
+                <button type="button" class="btn btn-danger full-width" id="btn-open-logout">Đăng xuất</button>
+            </div>
+        </aside>
+
+        <main class="main-content">
+            <div id="alert-box" class="alert hidden"></div>
+
+            <section id="view-encrypt" class="panel">
+                <h2 class="panel-title">Mã hóa file</h2>
+                <p class="panel-desc">Tải lên tệp tin gốc (không chấp nhận tệp .enc) và nhập mật khẩu để mã hóa
+                    AES-256 và tải về máy.</p>
+                <form id="form-encrypt" class="form-group">
+                    <label class="label">Chọn tệp tin</label>
+                    <input type="file" id="encrypt-file" class="input" required>
+                    <label class="label">Mật khẩu mã hóa</label>
+                    <input type="password" id="encrypt-password" class="input" placeholder="Nhập mật khẩu" required>
+                    <button type="submit" class="btn btn-primary">Mã hóa</button>
+                </form>
+            </section>
+
+            <section id="view-decrypt" class="panel hidden">
+                <h2 class="panel-title">Giải mã file</h2>
+                <p class="panel-desc">Chỉ chấp nhận tệp tin định dạng .enc và nhập đúng mật khẩu đã dùng để mã hóa.
+                </p>
+                <form id="form-decrypt" class="form-group">
+                    <label class="label">Chọn tệp tin (.enc)</label>
+                    <input type="file" id="decrypt-file" class="input" accept=".enc" required>
+                    <label class="label">Mật khẩu giải mã</label>
+                    <input type="password" id="decrypt-password" class="input" placeholder="Nhập mật khẩu" required>
+                    <button type="submit" class="btn btn-primary">Giải mã</button>
+                </form>
+            </section>
+
+            <section id="view-my-files" class="panel hidden">
+                <div id="my-files-list-container">
+                    <div class="panel-header">
+                        <h2 class="panel-title">File của tôi</h2>
+                        <button type="button" class="btn btn-primary" id="btn-switch-upload">Mã hóa và upload lên
+                            server</button>
+                    </div>
+                    <div class="table-wrapper">
+                        <table class="table">
+                            <thead>
+                                <tr>
+                                    <th>STT</th>
+                                    <th>Tên file</th>
+                                    <th>Ngày upload</th>
+                                    <th>Dung lượng</th>
+                                    <th>Thao tác</th>
+                                </tr>
+                            </thead>
+                            <tbody id="files-tbody"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div id="my-files-upload-container" class="hidden">
+                    <div class="panel-header">
+                        <h2 class="panel-title">Mã hóa và lưu trữ trên server</h2>
+                        <button type="button" class="btn btn-secondary" id="btn-back-list">Quay lại danh
+                            sách</button>
+                    </div>
+                    <p class="panel-desc">Tệp tin sau khi mã hóa AES-256 sẽ được lưu trữ an toàn trên hệ thống đám
+                        mây.</p>
+                    <form id="form-server-upload" class="form-group">
+                        <label class="label">Chọn tệp tin</label>
+                        <input type="file" id="server-upload-file" class="input" required>
+                        <label class="label">Mật khẩu mã hóa</label>
+                        <input type="password" id="server-upload-password" class="input" placeholder="Nhập mật khẩu"
+                            required>
+                        <button type="submit" class="btn btn-primary">Mã hóa và lưu trữ</button>
+                    </form>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <div class="modal-backdrop hidden" id="modal-login">
+        <div class="modal-box">
+            <h3 class="modal-title">Đăng nhập</h3>
+            <form id="form-login" class="form-group">
+                <label class="label">Tên đăng nhập</label>
+                <input type="text" id="login-username" class="input" required>
+                <label class="label">Mật khẩu</label>
+                <input type="password" id="login-password" class="input" required>
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-secondary" data-close="modal-login">Hủy</button>
+                    <button type="submit" class="btn btn-primary">Đăng nhập</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="modal-backdrop hidden" id="modal-register">
+        <div class="modal-box">
+            <h3 class="modal-title">Đăng ký tài khoản</h3>
+            <form id="form-register" class="form-group">
+                <label class="label">Họ và tên</label>
+                <input type="text" id="reg-name" class="input" required>
+                <label class="label">Tên đăng nhập</label>
+                <input type="text" id="reg-username" class="input" required>
+                <label class="label">Mật khẩu</label>
+                <input type="password" id="reg-password" class="input" required>
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-secondary" data-close="modal-register">Hủy</button>
+                    <button type="submit" class="btn btn-primary">Đăng ký</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="modal-backdrop hidden" id="modal-logout">
+        <div class="modal-box">
+            <h3 class="modal-title">Xác nhận đăng xuất</h3>
+            <p class="modal-text">Bạn có chắc chắn muốn đăng xuất khỏi hệ thống không?</p>
+            <div class="modal-actions">
+                <button type="button" class="btn btn-secondary" data-close="modal-logout">Hủy</button>
+                <button type="button" class="btn btn-danger" id="btn-confirm-logout">Xác nhận</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal-backdrop hidden" id="modal-delete-confirm">
+        <div class="modal-box">
+            <h3 class="modal-title">Xác nhận xóa file</h3>
+            <p class="modal-text" id="delete-confirm-text">Bạn có chắc chắn muốn xóa file này không?</p>
+            <div class="modal-actions">
+                <button type="button" class="btn btn-secondary" data-close="modal-delete-confirm">Hủy</button>
+                <button type="button" class="btn btn-danger" id="btn-proceed-delete">Tiếp tục</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal-backdrop hidden" id="modal-file-password">
+        <div class="modal-box">
+            <h3 class="modal-title" id="file-password-title">Nhập mật khẩu</h3>
+            <form id="form-file-password" class="form-group">
+                <label class="label">Mật khẩu của tệp tin</label>
+                <input type="password" id="action-file-password" class="input" placeholder="Nhập mật khẩu" required>
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-secondary" data-close="modal-file-password">Hủy</button>
+                    <button type="submit" class="btn btn-primary" id="btn-submit-file-action">Xác nhận</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script src="/javascripts/script.js"></script>
+</body>
+
+</html>
