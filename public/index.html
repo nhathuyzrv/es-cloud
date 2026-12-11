@@ -9,6 +9,8 @@
 </head>
 
 <body>
+    <div id="toast-container" class="toast-container"></div>
+
     <div class="layout">
         <aside class="sidebar">
             <div class="sidebar-top">
@@ -25,42 +27,71 @@
                 <button type="button" class="btn btn-primary full-width" id="btn-open-login">Đăng nhập</button>
             </div>
             <div class="sidebar-bottom hidden" id="auth-user-box">
-                <div class="user-display" id="user-fullname"></div>
-                <button type="button" class="btn btn-danger full-width" id="btn-open-logout">Đăng xuất</button>
+                <div class="user-menu-wrapper" id="user-menu-wrapper">
+                    <button type="button" class="user-menu-trigger" id="btn-user-menu">
+                        <span class="user-display" id="user-fullname"></span>
+                        <span class="dropdown-arrow" id="user-dropdown-arrow"></span>
+                    </button>
+                    <div class="user-dropdown hidden" id="user-dropdown-menu">
+                        <button type="button" class="dropdown-item" id="btn-open-logout">Đăng xuất</button>
+                    </div>
+                </div>
             </div>
         </aside>
 
         <main class="main-content">
-            <div id="alert-box" class="alert hidden"></div>
-
             <section id="view-encrypt" class="panel">
                 <h2 class="panel-title">Mã hóa file</h2>
-                <p class="panel-desc">Tải lên tệp tin gốc (không chấp nhận tệp .enc) và nhập mật khẩu để mã hóa
-                    AES-256 và tải về máy.</p>
+                <p class="panel-desc">Kéo thả hoặc chọn tệp tin và nhập mật khẩu để mã hóa </p>
                 <form id="form-encrypt" class="form-group">
-                    <label class="label">Chọn tệp tin</label>
-                    <input type="file" id="encrypt-file" class="input" required>
+                    <label class="label">Tệp tin cần mã hóa</label>
+                    <div class="dropzone" id="dropzone-encrypt" data-zone="encrypt">
+                        <input type="file" id="encrypt-file" class="hidden-input" multiple>
+                        <div class="dropzone-title">Kéo và thả nhiều tệp tin vào đây hoặc nhấn để chọn tệp</div>
+                    </div>
+                    <div id="file-list-encrypt" class="selected-file-list"></div>
+
                     <label class="label">Mật khẩu mã hóa</label>
                     <input type="password" id="encrypt-password" class="input" placeholder="Nhập mật khẩu" required>
-                    <button type="submit" class="btn btn-primary">Mã hóa</button>
+
+                    <div class="process-action-row">
+                        <button type="submit" class="btn btn-primary btn-process" id="btn-submit-encrypt">
+                            <span class="btn-progress-fill" id="progress-btn-encrypt"></span>
+                            <span class="btn-label" id="label-btn-encrypt">Mã hóa</span>
+                        </button>
+                        <button type="button" class="btn btn-danger btn-cancel-process hidden" id="btn-cancel-encrypt"
+                            title="Hủy quá trình mã hóa" aria-label="Hủy">X</button>
+                    </div>
                 </form>
             </section>
 
             <section id="view-decrypt" class="panel hidden">
                 <h2 class="panel-title">Giải mã file</h2>
-                <p class="panel-desc">Chỉ chấp nhận tệp tin định dạng .enc và nhập đúng mật khẩu đã dùng để mã hóa.
-                </p>
+                <p class="panel-desc">Kéo thả hoặc chọn tệp tin và nhập mật khẩu để giải mã</p>
                 <form id="form-decrypt" class="form-group">
-                    <label class="label">Chọn tệp tin (.enc)</label>
-                    <input type="file" id="decrypt-file" class="input" accept=".enc" required>
+                    <label class="label">Tệp tin cần giải mã</label>
+                    <div class="dropzone" id="dropzone-decrypt" data-zone="decrypt">
+                        <input type="file" id="decrypt-file" class="hidden-input" accept=".enc" multiple>
+                        <div class="dropzone-title">Kéo và thả nhiều tệp .enc vào đây hoặc nhấn để chọn tệp</div>
+                    </div>
+                    <div id="file-list-decrypt" class="selected-file-list"></div>
+
                     <label class="label">Mật khẩu giải mã</label>
                     <input type="password" id="decrypt-password" class="input" placeholder="Nhập mật khẩu" required>
-                    <button type="submit" class="btn btn-primary">Giải mã</button>
+
+                    <div class="process-action-row">
+                        <button type="submit" class="btn btn-primary btn-process" id="btn-submit-decrypt">
+                            <span class="btn-progress-fill" id="progress-btn-decrypt"></span>
+                            <span class="btn-label" id="label-btn-decrypt">Giải mã</span>
+                        </button>
+                        <button type="button" class="btn btn-danger btn-cancel-process hidden" id="btn-cancel-decrypt"
+                            title="Hủy quá trình giải mã" aria-label="Hủy">X</button>
+                    </div>
                 </form>
             </section>
 
             <section id="view-my-files" class="panel hidden">
-                <div id="my-files-list-container">
+                <div id="my-files-list-container" class="full-panel-block">
                     <div class="panel-header">
                         <h2 class="panel-title">File của tôi</h2>
                         <button type="button" class="btn btn-primary" id="btn-switch-upload">Mã hóa và upload lên
@@ -82,21 +113,32 @@
                     </div>
                 </div>
 
-                <div id="my-files-upload-container" class="hidden">
+                <div id="my-files-upload-container" class="full-panel-block hidden">
                     <div class="panel-header">
                         <h2 class="panel-title">Mã hóa và lưu trữ trên server</h2>
-                        <button type="button" class="btn btn-secondary" id="btn-back-list">Quay lại danh
-                            sách</button>
+                        <button type="button" class="btn btn-secondary" id="btn-back-list">Quay lại danh sách</button>
                     </div>
-                    <p class="panel-desc">Tệp tin sau khi mã hóa AES-256 sẽ được lưu trữ an toàn trên hệ thống đám
-                        mây.</p>
+                    <p class="panel-desc">Kéo thả hoặc chọn tệp tin để mã hóa và lưu trữ trên server</p>
                     <form id="form-server-upload" class="form-group">
-                        <label class="label">Chọn tệp tin</label>
-                        <input type="file" id="server-upload-file" class="input" required>
+                        <label class="label">Tệp tin cần mã hóa và lưu trữ</label>
+                        <div class="dropzone" id="dropzone-server-upload" data-zone="serverUpload">
+                            <input type="file" id="server-upload-file" class="hidden-input" multiple>
+                            <div class="dropzone-title">Kéo và thả tệp tin vào đây hoặc nhấn để chọn tệp</div>
+                        </div>
+                        <div id="file-list-server-upload" class="selected-file-list"></div>
+
                         <label class="label">Mật khẩu mã hóa</label>
                         <input type="password" id="server-upload-password" class="input" placeholder="Nhập mật khẩu"
                             required>
-                        <button type="submit" class="btn btn-primary">Mã hóa và lưu trữ</button>
+
+                        <div class="process-action-row">
+                            <button type="submit" class="btn btn-primary btn-process" id="btn-submit-server-upload">
+                                <span class="btn-progress-fill" id="progress-btn-server-upload"></span>
+                                <span class="btn-label" id="label-btn-server-upload">Mã hóa và lưu trữ</span>
+                            </button>
+                            <button type="button" class="btn btn-danger btn-cancel-process hidden"
+                                id="btn-cancel-server-upload" title="Hủy quá trình lưu trữ" aria-label="Hủy">X</button>
+                        </div>
                     </form>
                 </div>
             </section>
@@ -106,7 +148,7 @@
     <div class="modal-backdrop hidden" id="modal-login">
         <div class="modal-box">
             <h3 class="modal-title">Đăng nhập</h3>
-            <form id="form-login" class="form-group">
+            <form id="form-login" class="modal-form">
                 <label class="label">Tên đăng nhập</label>
                 <input type="text" id="login-username" class="input" required>
                 <label class="label">Mật khẩu</label>
@@ -122,7 +164,7 @@
     <div class="modal-backdrop hidden" id="modal-register">
         <div class="modal-box">
             <h3 class="modal-title">Đăng ký tài khoản</h3>
-            <form id="form-register" class="form-group">
+            <form id="form-register" class="modal-form">
                 <label class="label">Họ và tên</label>
                 <input type="text" id="reg-name" class="input" required>
                 <label class="label">Tên đăng nhập</label>
@@ -162,7 +204,7 @@
     <div class="modal-backdrop hidden" id="modal-file-password">
         <div class="modal-box">
             <h3 class="modal-title" id="file-password-title">Nhập mật khẩu</h3>
-            <form id="form-file-password" class="form-group">
+            <form id="form-file-password" class="modal-form">
                 <label class="label">Mật khẩu của tệp tin</label>
                 <input type="password" id="action-file-password" class="input" placeholder="Nhập mật khẩu" required>
                 <div class="modal-actions">

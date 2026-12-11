@@ -1,15 +1,29 @@
 const state = {
     token: localStorage.getItem('escloud_token') || null,
     user: JSON.parse(localStorage.getItem('escloud_user') || 'null'),
-    pendingAction: null
+    pendingAction: null,
+    fileIdCounter: 0,
+    files: {
+        encrypt: [],
+        decrypt: [],
+        serverUpload: []
+    },
+    activeJobs: {
+        encrypt: null,
+        decrypt: null,
+        serverUpload: null
+    }
 };
 
-const alertBox = document.getElementById('alert-box');
+const toastContainer = document.getElementById('toast-container');
 const navItems = document.querySelectorAll('.nav-item');
 const navMyFiles = document.getElementById('nav-my-files');
 const authGuestBox = document.getElementById('auth-guest-box');
 const authUserBox = document.getElementById('auth-user-box');
 const userFullname = document.getElementById('user-fullname');
+const btnUserMenu = document.getElementById('btn-user-menu');
+const userDropdownMenu = document.getElementById('user-dropdown-menu');
+const userDropdownArrow = document.getElementById('user-dropdown-arrow');
 
 const viewEncrypt = document.getElementById('view-encrypt');
 const viewDecrypt = document.getElementById('view-decrypt');
@@ -19,12 +33,32 @@ const listContainer = document.getElementById('my-files-list-container');
 const uploadContainer = document.getElementById('my-files-upload-container');
 const filesTbody = document.getElementById('files-tbody');
 
-function showAlert(message, type) {
-    alertBox.textContent = message;
-    alertBox.className = 'alert ' + (type === 'error' ? 'alert-error' : 'alert-success');
+function showToast(message, type) {
+    while (toastContainer.children.length >= 3) {
+        toastContainer.firstElementChild.remove();
+    }
+
+    const toast = document.createElement('div');
+    let typeClass = 'toast-success';
+    if (type === 'error') typeClass = 'toast-error';
+    if (type === 'warning') typeClass = 'toast-warning';
+
+    toast.className = 'toast ' + typeClass;
+    toast.textContent = message;
+    toastContainer.appendChild(toast);
+
+    requestAnimationFrame(() => {
+        toast.classList.add('show');
+    });
+
     setTimeout(() => {
-        alertBox.classList.add('hidden');
-    }, 4500);
+        toast.classList.remove('show');
+        setTimeout(() => {
+            if (toast.parentNode) {
+                toast.remove();
+            }
+        }, 300);
+    }, 3000);
 }
 
 function openModal(id) {
@@ -64,6 +98,23 @@ function triggerDownload(blob, filename) {
     window.URL.revokeObjectURL(url);
 }
 
+function toggleUserDropdown(forceClose) {
+    const shouldOpen = forceClose === true ? false : userDropdownMenu.classList.contains('hidden');
+    userDropdownMenu.classList.toggle('hidden', !shouldOpen);
+    userDropdownArrow.classList.toggle('open', shouldOpen);
+}
+
+btnUserMenu.addEventListener('click', (e) => {
+    e.stopPropagation();
+    toggleUserDropdown();
+});
+
+document.addEventListener('click', (e) => {
+    if (!document.getElementById('user-menu-wrapper').contains(e.target)) {
+        toggleUserDropdown(true);
+    }
+});
+
 function switchTab(target) {
     navItems.forEach((item) => {
         item.classList.toggle('active', item.getAttribute('data-target') === target);
@@ -96,6 +147,7 @@ function syncAuthUI() {
         authUserBox.classList.add('hidden');
         navMyFiles.classList.add('hidden');
         userFullname.textContent = '';
+        toggleUserDropdown(true);
         if (!viewMyFiles.classList.contains('hidden')) {
             switchTab('encrypt');
         }
@@ -104,7 +156,10 @@ function syncAuthUI() {
 
 document.getElementById('btn-open-login').addEventListener('click', () => openModal('modal-login'));
 document.getElementById('btn-open-register').addEventListener('click', () => openModal('modal-register'));
-document.getElementById('btn-open-logout').addEventListener('click', () => openModal('modal-logout'));
+document.getElementById('btn-open-logout').addEventListener('click', () => {
+    toggleUserDropdown(true);
+    openModal('modal-logout');
+});
 
 document.getElementById('btn-confirm-logout').addEventListener('click', () => {
     state.token = null;
@@ -113,7 +168,7 @@ document.getElementById('btn-confirm-logout').addEventListener('click', () => {
     localStorage.removeItem('escloud_user');
     closeModal('modal-logout');
     syncAuthUI();
-    showAlert('Đã đăng xuất khỏi hệ thống', 'success');
+    showToast('Đã đăng xuất khỏi hệ thống', 'success');
 });
 
 document.getElementById('form-register').addEventListener('submit', async (e) => {
@@ -129,12 +184,12 @@ document.getElementById('form-register').addEventListener('submit', async (e) =>
     });
     const data = await res.json();
     if (!res.ok) {
-        showAlert(data.message || 'Đăng ký thất bại', 'error');
+        showToast(data.message || 'Đăng ký thất bại', 'error');
         return;
     }
     e.target.reset();
     closeModal('modal-register');
-    showAlert('Đăng ký thành công, vui lòng đăng nhập', 'success');
+    showToast('Đăng ký thành công, vui lòng đăng nhập', 'success');
 });
 
 document.getElementById('form-login').addEventListener('submit', async (e) => {
@@ -149,7 +204,7 @@ document.getElementById('form-login').addEventListener('submit', async (e) => {
     });
     const data = await res.json();
     if (!res.ok) {
-        showAlert(data.message || 'Đăng nhập thất bại', 'error');
+        showToast(data.message || 'Đăng nhập thất bại', 'error');
         return;
     }
     state.token = data.token;
@@ -159,75 +214,388 @@ document.getElementById('form-login').addEventListener('submit', async (e) => {
     e.target.reset();
     closeModal('modal-login');
     syncAuthUI();
-    showAlert('Đăng nhập thành công', 'success');
+    showToast('Xin chào, ' + data.user.name, 'success');
 });
 
-document.getElementById('form-encrypt').addEventListener('submit', async (e) => {
+const zoneConfigs = {
+    encrypt: {
+        dropzoneId: 'dropzone-encrypt',
+        inputId: 'encrypt-file',
+        listId: 'file-list-encrypt',
+        btnId: 'btn-submit-encrypt',
+        btnCancelId: 'btn-cancel-encrypt',
+        btnFillId: 'progress-btn-encrypt',
+        btnLabelId: 'label-btn-encrypt',
+        defaultLabel: 'Mã hóa',
+        processingLabel: 'Đang mã hóa...',
+        allowEnc: false
+    },
+    decrypt: {
+        dropzoneId: 'dropzone-decrypt',
+        inputId: 'decrypt-file',
+        listId: 'file-list-decrypt',
+        btnId: 'btn-submit-decrypt',
+        btnCancelId: 'btn-cancel-decrypt',
+        btnFillId: 'progress-btn-decrypt',
+        btnLabelId: 'label-btn-decrypt',
+        defaultLabel: 'Giải mã',
+        processingLabel: 'Đang giải mã...',
+        allowEnc: true
+    },
+    serverUpload: {
+        dropzoneId: 'dropzone-server-upload',
+        inputId: 'server-upload-file',
+        listId: 'file-list-server-upload',
+        btnId: 'btn-submit-server-upload',
+        btnCancelId: 'btn-cancel-server-upload',
+        btnFillId: 'progress-btn-server-upload',
+        btnLabelId: 'label-btn-server-upload',
+        defaultLabel: 'Mã hóa và lưu trữ',
+        processingLabel: 'Đang mã hóa và lưu trữ...',
+        allowEnc: false
+    }
+};
+
+function clearZoneFiles(zoneKey) {
+    state.files[zoneKey].forEach((entry) => {
+        entry.cancelled = true;
+    });
+    state.files[zoneKey] = [];
+    document.getElementById(zoneConfigs[zoneKey].listId).innerHTML = '';
+}
+
+async function readFileInChunks(zoneKey, entry, card, track, fill) {
+    const totalSize = entry.file.size;
+    const chunkSize = Math.max(256 * 1024, Math.ceil(totalSize / 120));
+    let offset = 0;
+
+    try {
+        if (totalSize === 0) {
+            fill.style.width = '100%';
+        } else {
+            while (offset < totalSize) {
+                if (entry.cancelled) return;
+                const slice = entry.file.slice(offset, offset + chunkSize);
+                await slice.arrayBuffer();
+                offset = Math.min(offset + chunkSize, totalSize);
+                const percent = Math.round((offset / totalSize) * 100);
+                fill.style.width = percent + '%';
+                await new Promise((resolve) => requestAnimationFrame(resolve));
+            }
+        }
+
+        if (entry.cancelled) return;
+        entry.loaded = true;
+        setTimeout(() => {
+            if (!entry.cancelled) {
+                track.classList.add('hidden');
+            }
+        }, 300);
+    } catch (err) {
+        if (entry.cancelled) return;
+        state.files[zoneKey] = state.files[zoneKey].filter((item) => item.id !== entry.id);
+        card.remove();
+        showToast('Không thể đọc tệp "' + entry.file.name + '"', 'error');
+    }
+}
+
+function appendFileCard(zoneKey, entry) {
+    const container = document.getElementById(zoneConfigs[zoneKey].listId);
+    const card = document.createElement('div');
+    card.className = 'file-item-card';
+    card.setAttribute('data-file-id', entry.id);
+
+    const topRow = document.createElement('div');
+    topRow.className = 'file-item-top';
+
+    const info = document.createElement('div');
+    info.className = 'file-item-info';
+
+    const nameEl = document.createElement('span');
+    nameEl.className = 'file-item-name';
+    nameEl.textContent = entry.file.name;
+
+    const sizeEl = document.createElement('span');
+    sizeEl.className = 'file-item-size';
+    sizeEl.textContent = formatBytes(entry.file.size);
+
+    info.appendChild(nameEl);
+    info.appendChild(sizeEl);
+
+    const removeBtn = document.createElement('button');
+    removeBtn.type = 'button';
+    removeBtn.className = 'btn-remove-file';
+    removeBtn.textContent = 'Xóa';
+    removeBtn.addEventListener('click', () => {
+        if (state.activeJobs[zoneKey]) return;
+        entry.cancelled = true;
+        state.files[zoneKey] = state.files[zoneKey].filter((item) => item.id !== entry.id);
+        card.remove();
+    });
+
+    topRow.appendChild(info);
+    topRow.appendChild(removeBtn);
+
+    const track = document.createElement('div');
+    track.className = 'file-progress-track';
+
+    const fill = document.createElement('div');
+    fill.className = 'file-progress-fill';
+    fill.style.width = '0%';
+
+    track.appendChild(fill);
+    card.appendChild(topRow);
+    card.appendChild(track);
+    container.appendChild(card);
+
+    readFileInChunks(zoneKey, entry, card, track, fill);
+}
+
+function addFilesToZone(zoneKey, fileList) {
+    if (state.activeJobs[zoneKey]) {
+        showToast('Đang xử lý, vui lòng đợi hoặc bấm Hủy', 'warning');
+        return;
+    }
+
+    const cfg = zoneConfigs[zoneKey];
+    const incoming = Array.from(fileList);
+
+    incoming.forEach((file) => {
+        const isEnc = file.name.toLowerCase().endsWith('.enc');
+        if (cfg.allowEnc && !isEnc) {
+            showToast('Chỉ được phép tải lên file .enc', 'warning');
+            return;
+        }
+        if (!cfg.allowEnc && isEnc) {
+            showToast('Không được phép tải lên file .enc', 'warning');
+            return;
+        }
+
+        state.fileIdCounter += 1;
+        const entry = {
+            id: 'f_' + state.fileIdCounter,
+            file,
+            loaded: false,
+            cancelled: false
+        };
+        state.files[zoneKey].push(entry);
+        appendFileCard(zoneKey, entry);
+    });
+}
+
+Object.keys(zoneConfigs).forEach((zoneKey) => {
+    const cfg = zoneConfigs[zoneKey];
+    const dropzone = document.getElementById(cfg.dropzoneId);
+    const input = document.getElementById(cfg.inputId);
+
+    dropzone.addEventListener('click', () => {
+        if (!state.activeJobs[zoneKey]) {
+            input.click();
+        }
+    });
+
+    input.addEventListener('change', (e) => {
+        if (e.target.files && e.target.files.length > 0) {
+            addFilesToZone(zoneKey, e.target.files);
+            input.value = '';
+        }
+    });
+
+    dropzone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropzone.classList.add('drag-over');
+    });
+
+    dropzone.addEventListener('dragleave', () => {
+        dropzone.classList.remove('drag-over');
+    });
+
+    dropzone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropzone.classList.remove('drag-over');
+        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+            addFilesToZone(zoneKey, e.dataTransfer.files);
+        }
+    });
+
+    const btnCancel = document.getElementById(cfg.btnCancelId);
+    btnCancel.addEventListener('click', () => {
+        const activeJob = state.activeJobs[zoneKey];
+        if (activeJob) {
+            activeJob.aborted = true;
+            activeJob.xhr.abort();
+        }
+    });
+});
+
+function setButtonProcessing(zoneKey, isProcessing, progressPercent) {
+    const cfg = zoneConfigs[zoneKey];
+    const btn = document.getElementById(cfg.btnId);
+    const btnCancel = document.getElementById(cfg.btnCancelId);
+    const fill = document.getElementById(cfg.btnFillId);
+    const label = document.getElementById(cfg.btnLabelId);
+
+    btn.disabled = isProcessing;
+    btn.classList.toggle('is-processing', isProcessing);
+    btnCancel.classList.toggle('hidden', !isProcessing);
+    label.textContent = isProcessing ? `${cfg.processingLabel} (${progressPercent}%)` : cfg.defaultLabel;
+    fill.style.width = (isProcessing ? progressPercent : 0) + '%';
+}
+
+function submitFilesWithProgress(options) {
+    const { zoneKey, url, formData, token, responseType, onSuccess } = options;
+
+    if (state.activeJobs[zoneKey]) return;
+
+    const xhr = new XMLHttpRequest();
+    const job = { xhr, aborted: false, timer: null };
+    state.activeJobs[zoneKey] = job;
+
+    let currentBtnProgress = 5;
+    setButtonProcessing(zoneKey, true, currentBtnProgress);
+
+    xhr.upload.onprogress = (e) => {
+        if (e.lengthComputable) {
+            const uploadPercent = Math.round((e.loaded / e.total) * 100);
+            currentBtnProgress = Math.max(currentBtnProgress, Math.round(uploadPercent * 0.5));
+            setButtonProcessing(zoneKey, true, currentBtnProgress);
+        }
+    };
+
+    xhr.upload.onload = () => {
+        job.timer = setInterval(() => {
+            if (currentBtnProgress < 92) {
+                currentBtnProgress += 4;
+                setButtonProcessing(zoneKey, true, currentBtnProgress);
+            }
+        }, 200);
+    };
+
+    xhr.onload = async () => {
+        clearInterval(job.timer);
+        setButtonProcessing(zoneKey, true, 100);
+
+        setTimeout(async () => {
+            state.activeJobs[zoneKey] = null;
+            setButtonProcessing(zoneKey, false, 0);
+
+            if (xhr.status >= 200 && xhr.status < 300) {
+                onSuccess(xhr);
+            } else {
+                let errMessage = 'Thao tác thất bại';
+                try {
+                    if (responseType === 'blob' && xhr.response instanceof Blob) {
+                        const text = await xhr.response.text();
+                        const parsed = JSON.parse(text);
+                        errMessage = parsed.message || errMessage;
+                    } else if (xhr.responseText) {
+                        const parsed = JSON.parse(xhr.responseText);
+                        errMessage = parsed.message || errMessage;
+                    }
+                } catch (err) { }
+                showToast(errMessage, 'error');
+            }
+        }, 180);
+    };
+
+    xhr.onerror = () => {
+        clearInterval(job.timer);
+        state.activeJobs[zoneKey] = null;
+        setButtonProcessing(zoneKey, false, 0);
+        showToast('Lỗi kết nối tới máy chủ', 'error');
+    };
+
+    xhr.onabort = () => {
+        clearInterval(job.timer);
+        state.activeJobs[zoneKey] = null;
+        setButtonProcessing(zoneKey, false, 0);
+        if (job.aborted) {
+            showToast('Đã hủy quá trình xử lý', 'warning');
+        }
+    };
+
+    xhr.open('POST', url, true);
+    if (token) {
+        xhr.setRequestHeader('Authorization', 'Bearer ' + token);
+    }
+    if (responseType) {
+        xhr.responseType = responseType;
+    }
+    xhr.send(formData);
+}
+
+document.getElementById('form-encrypt').addEventListener('submit', (e) => {
     e.preventDefault();
-    const fileInput = document.getElementById('encrypt-file');
+    if (state.activeJobs.encrypt) return;
+
+    const entries = state.files.encrypt;
     const password = document.getElementById('encrypt-password').value;
-    const file = fileInput.files[0];
-    if (!file) return;
 
-    if (file.name.toLowerCase().endsWith('.enc')) {
-        showAlert('Không được phép tải lên tệp tin .enc để mã hóa', 'error');
+    if (entries.length === 0) {
+        showToast('Vui lòng chọn hoặc kéo thả ít nhất một tệp tin', 'warning');
+        return;
+    }
+    if (entries.some((entry) => !entry.loaded)) {
+        showToast('Vui lòng đợi các tệp tin tải lên hoàn tất', 'warning');
         return;
     }
 
     const formData = new FormData();
-    formData.append('file', file);
+    entries.forEach((entry) => formData.append('files', entry.file));
     formData.append('password', password);
 
-    const res = await fetch('/api/files/encrypt-download', {
-        method: 'POST',
-        body: formData
+    submitFilesWithProgress({
+        zoneKey: 'encrypt',
+        url: '/api/files/encrypt-download',
+        formData,
+        responseType: 'blob',
+        onSuccess: (xhr) => {
+            const headerName = xhr.getResponseHeader('X-Filename');
+            const fallbackName = entries.length > 1 ? 'escloud_encrypted.zip' : entries[0].file.name + '.enc';
+            const filename = headerName ? decodeURIComponent(headerName) : fallbackName;
+            triggerDownload(xhr.response, filename);
+            clearZoneFiles('encrypt');
+            e.target.reset();
+            showToast('Mã hóa thành công và đang tải về máy', 'success');
+        }
     });
-
-    if (!res.ok) {
-        const err = await res.json();
-        showAlert(err.message || 'Mã hóa thất bại', 'error');
-        return;
-    }
-
-    const blob = await res.blob();
-    const filename = decodeURIComponent(res.headers.get('X-Filename') || (file.name + '.enc'));
-    triggerDownload(blob, filename);
-    e.target.reset();
-    showAlert('Mã hóa thành công và đang tải tệp tin về máy', 'success');
 });
 
-document.getElementById('form-decrypt').addEventListener('submit', async (e) => {
+document.getElementById('form-decrypt').addEventListener('submit', (e) => {
     e.preventDefault();
-    const fileInput = document.getElementById('decrypt-file');
-    const password = document.getElementById('decrypt-password').value;
-    const file = fileInput.files[0];
-    if (!file) return;
+    if (state.activeJobs.decrypt) return;
 
-    if (!file.name.toLowerCase().endsWith('.enc')) {
-        showAlert('Chỉ được phép tải lên tệp tin có định dạng .enc để giải mã', 'error');
+    const entries = state.files.decrypt;
+    const password = document.getElementById('decrypt-password').value;
+
+    if (entries.length === 0) {
+        showToast('Vui lòng chọn hoặc kéo thả ít nhất một tệp .enc', 'warning');
+        return;
+    }
+    if (entries.some((entry) => !entry.loaded)) {
+        showToast('Vui lòng đợi các tệp tin tải lên hoàn tất', 'warning');
         return;
     }
 
     const formData = new FormData();
-    formData.append('file', file);
+    entries.forEach((entry) => formData.append('files', entry.file));
     formData.append('password', password);
 
-    const res = await fetch('/api/files/decrypt-download', {
-        method: 'POST',
-        body: formData
+    submitFilesWithProgress({
+        zoneKey: 'decrypt',
+        url: '/api/files/decrypt-download',
+        formData,
+        responseType: 'blob',
+        onSuccess: (xhr) => {
+            const headerName = xhr.getResponseHeader('X-Filename');
+            const fallbackName = entries.length > 1 ? 'escloud_decrypted.zip' : entries[0].file.name.replace(/\.enc$/i, '');
+            const filename = headerName ? decodeURIComponent(headerName) : fallbackName;
+            triggerDownload(xhr.response, filename);
+            clearZoneFiles('decrypt');
+            e.target.reset();
+            showToast('Giải mã thành công và đang tải về máy', 'success');
+        }
     });
-
-    if (!res.ok) {
-        const err = await res.json();
-        showAlert(err.message || 'Giải mã thất bại', 'error');
-        return;
-    }
-
-    const blob = await res.blob();
-    const filename = decodeURIComponent(res.headers.get('X-Filename') || file.name.replace(/\.enc$/i, ''));
-    triggerDownload(blob, filename);
-    e.target.reset();
-    showAlert('Giải mã thành công và đang tải tệp tin gốc về máy', 'success');
 });
 
 document.getElementById('btn-switch-upload').addEventListener('click', () => {
@@ -236,44 +604,49 @@ document.getElementById('btn-switch-upload').addEventListener('click', () => {
 });
 
 document.getElementById('btn-back-list').addEventListener('click', () => {
+    if (state.activeJobs.serverUpload) {
+        showToast('Đang tải file lên, vui lòng đợi hoặc bấm Hủy', 'warning');
+        return;
+    }
     uploadContainer.classList.add('hidden');
     listContainer.classList.remove('hidden');
     loadMyFiles();
 });
 
-document.getElementById('form-server-upload').addEventListener('submit', async (e) => {
+document.getElementById('form-server-upload').addEventListener('submit', (e) => {
     e.preventDefault();
-    const fileInput = document.getElementById('server-upload-file');
-    const password = document.getElementById('server-upload-password').value;
-    const file = fileInput.files[0];
-    if (!file) return;
+    if (state.activeJobs.serverUpload) return;
 
-    if (file.name.toLowerCase().endsWith('.enc')) {
-        showAlert('Không được phép tải lên tệp tin .enc để mã hóa', 'error');
+    const entries = state.files.serverUpload;
+    const password = document.getElementById('server-upload-password').value;
+
+    if (entries.length === 0) {
+        showToast('Vui lòng chọn hoặc kéo thả ít nhất một tệp tin', 'warning');
+        return;
+    }
+    if (entries.some((entry) => !entry.loaded)) {
+        showToast('Vui lòng đợi các tệp tin tải lên hoàn tất', 'warning');
         return;
     }
 
     const formData = new FormData();
-    formData.append('file', file);
+    entries.forEach((entry) => formData.append('files', entry.file));
     formData.append('password', password);
 
-    const res = await fetch('/api/files/encrypt-upload', {
-        method: 'POST',
-        headers: { Authorization: 'Bearer ' + state.token },
-        body: formData
+    submitFilesWithProgress({
+        zoneKey: 'serverUpload',
+        url: '/api/files/encrypt-upload',
+        formData,
+        token: state.token,
+        onSuccess: () => {
+            clearZoneFiles('serverUpload');
+            e.target.reset();
+            uploadContainer.classList.add('hidden');
+            listContainer.classList.remove('hidden');
+            loadMyFiles();
+            showToast('Mã hóa và lưu trữ file lên server thành công', 'success');
+        }
     });
-
-    const data = await res.json();
-    if (!res.ok) {
-        showAlert(data.message || 'Tải lên thất bại', 'error');
-        return;
-    }
-
-    e.target.reset();
-    uploadContainer.classList.add('hidden');
-    listContainer.classList.remove('hidden');
-    loadMyFiles();
-    showAlert('Mã hóa và lưu trữ file lên server thành công', 'success');
 });
 
 async function loadMyFiles() {
@@ -282,7 +655,7 @@ async function loadMyFiles() {
         headers: { Authorization: 'Bearer ' + state.token }
     });
     if (!res.ok) {
-        showAlert('Không thể tải danh sách file', 'error');
+        showToast('Không thể tải danh sách file', 'error');
         return;
     }
     const files = await res.json();
@@ -377,13 +750,13 @@ document.getElementById('form-file-password').addEventListener('submit', async (
         });
         if (!res.ok) {
             const err = await res.json();
-            showAlert(err.message || 'Mật khẩu không chính xác', 'error');
+            showToast(err.message || 'Mật khẩu không chính xác', 'error');
             return;
         }
         const blob = await res.blob();
         const filename = decodeURIComponent(res.headers.get('X-Filename') || name);
         triggerDownload(blob, filename);
-        showAlert('Giải mã và tải tệp tin xuống thành công', 'success');
+        showToast('Giải mã và tải tệp tin xuống thành công', 'success');
     } else if (type === 'delete') {
         const res = await fetch(`/api/files/${id}/delete`, {
             method: 'POST',
@@ -395,11 +768,11 @@ document.getElementById('form-file-password').addEventListener('submit', async (
         });
         const data = await res.json();
         if (!res.ok) {
-            showAlert(data.message || 'Mật khẩu không chính xác', 'error');
+            showToast(data.message || 'Mật khẩu không chính xác', 'error');
             return;
         }
         loadMyFiles();
-        showAlert('Đã xóa tệp tin khỏi hệ thống', 'success');
+        showToast('Đã xóa tệp tin khỏi hệ thống', 'success');
     }
 
     state.pendingAction = null;

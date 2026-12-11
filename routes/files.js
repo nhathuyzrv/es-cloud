@@ -1,11 +1,16 @@
 const express = require('express');
 const multer = require('multer');
-const crypto = require('crypto');
+const path = require('path');
+const JSZip = require('jszip');
 const { PutObjectCommand, GetObjectCommand, DeleteObjectCommand } = require('@aws-sdk/client-s3');
 const db = require('../config/db');
 const s3Client = require('../config/s3');
 const verifyToken = require('../middleware/auth');
-const { encryptBuffer, decryptBuffer } = require('../utils/crypto');
+const {
+    decryptBuffer,
+    encryptFileWithName,
+    decryptFileWithName
+} = require('../utils/crypto');
 
 const router = express.Router();
 const upload = multer({ storage: multer.memoryStorage() });
@@ -19,75 +24,158 @@ function streamToBuffer(stream) {
     });
 }
 
-router.post('/encrypt-download', upload.single('file'), (req, res) => {
+function getUniqueEntryName(usedNames, desiredName) {
+    if (!usedNames.has(desiredName)) {
+        usedNames.add(desiredName);
+        return desiredName;
+    }
+    const ext = path.extname(desiredName);
+    const base = path.basename(desiredName, ext);
+    let counter = 1;
+    let candidate = `${base} (${counter})${ext}`;
+    while (usedNames.has(candidate)) {
+        counter += 1;
+        candidate = `${base} (${counter})${ext}`;
+    }
+    usedNames.add(candidate);
+    return candidate;
+}
+
+router.post('/encrypt-download', upload.array('files'), async (req, res) => {
     try {
         const { password } = req.body;
-        const file = req.file;
-        if (!file || !password) {
-            return res.status(400).json({ message: 'Vui lòng chọn file và nhập mật khẩu' });
+        const files = req.files;
+        if (!files || files.length === 0 || !password) {
+            return res.status(400).json({ message: 'Vui lòng chọn ít nhất một file và nhập mật khẩu' });
         }
-        const originalName = Buffer.from(file.originalname, 'latin1').toString('utf8');
-        if (originalName.toLowerCase().endsWith('.enc')) {
-            return res.status(400).json({ message: 'Không được phép tải lên file có định dạng .enc để mã hóa' });
+
+        for (const file of files) {
+            const originalName = Buffer.from(file.originalname, 'latin1').toString('utf8');
+            if (originalName.toLowerCase().endsWith('.enc')) {
+                return res.status(400).json({ message: 'Không được phép tải lên file có định dạng .enc để mã hóa' });
+            }
         }
-        const encryptedData = encryptBuffer(file.buffer, password);
-        const downloadName = originalName + '.enc';
-        res.setHeader('Content-Type', 'application/octet-stream');
-        res.setHeader('X-Filename', encodeURIComponent(downloadName));
-        res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(downloadName)}`);
-        return res.send(encryptedData);
+
+        if (files.length === 1) {
+            const file = files[0];
+            const originalName = Buffer.from(file.originalname, 'latin1').toString('utf8');
+            const { encryptedBuffer, encryptedFilename } = encryptFileWithName(file.buffer, originalName, password);
+            res.setHeader('Content-Type', 'application/octet-stream');
+            res.setHeader('X-Filename', encodeURIComponent(encryptedFilename));
+            res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(encryptedFilename)}`);
+            return res.send(encryptedBuffer);
+        }
+
+        const zip = new JSZip();
+        const usedNames = new Set();
+
+        for (const file of files) {
+            const originalName = Buffer.from(file.originalname, 'latin1').toString('utf8');
+            const { encryptedBuffer, encryptedFilename } = encryptFileWithName(file.buffer, originalName, password);
+            const entryName = getUniqueEntryName(usedNames, encryptedFilename);
+            zip.file(entryName, encryptedBuffer);
+        }
+
+        const zipBuffer = await zip.generateAsync({ type: 'nodebuffer' });
+        const zipFilename = 'escloud_encrypted.zip';
+        res.setHeader('Content-Type', 'application/zip');
+        res.setHeader('X-Filename', encodeURIComponent(zipFilename));
+        res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(zipFilename)}`);
+        return res.send(zipBuffer);
     } catch (err) {
         return res.status(500).json({ message: 'Quá trình mã hóa thất bại' });
     }
 });
 
-router.post('/decrypt-download', upload.single('file'), (req, res) => {
+router.post('/decrypt-download', upload.array('files'), async (req, res) => {
     try {
         const { password } = req.body;
-        const file = req.file;
-        if (!file || !password) {
-            return res.status(400).json({ message: 'Vui lòng chọn file .enc và nhập mật khẩu' });
+        const files = req.files;
+        if (!files || files.length === 0 || !password) {
+            return res.status(400).json({ message: 'Vui lòng chọn ít nhất một file .enc và nhập mật khẩu' });
         }
-        const originalName = Buffer.from(file.originalname, 'latin1').toString('utf8');
-        if (!originalName.toLowerCase().endsWith('.enc')) {
-            return res.status(400).json({ message: 'Chỉ chấp nhận file có định dạng .enc để giải mã' });
+
+        for (const file of files) {
+            const originalName = Buffer.from(file.originalname, 'latin1').toString('utf8');
+            if (!originalName.toLowerCase().endsWith('.enc')) {
+                return res.status(400).json({ message: 'Chỉ chấp nhận file có định dạng .enc để giải mã' });
+            }
         }
-        const decryptedData = decryptBuffer(file.buffer, password);
-        const restoredName = originalName.replace(/\.enc$/i, '') || 'decrypted_file';
-        res.setHeader('Content-Type', 'application/octet-stream');
-        res.setHeader('X-Filename', encodeURIComponent(restoredName));
-        res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(restoredName)}`);
-        return res.send(decryptedData);
+
+        if (files.length === 1) {
+            const file = files[0];
+            const encName = Buffer.from(file.originalname, 'latin1').toString('utf8');
+            try {
+                const { decryptedBuffer, originalFilename } = decryptFileWithName(file.buffer, encName, password);
+                res.setHeader('Content-Type', 'application/octet-stream');
+                res.setHeader('X-Filename', encodeURIComponent(originalFilename));
+                res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(originalFilename)}`);
+                return res.send(decryptedBuffer);
+            } catch (decryptErr) {
+                return res.status(400).json({ message: 'Mật khẩu giải mã không chính xác hoặc file bị hỏng' });
+            }
+        }
+
+        const zip = new JSZip();
+        const usedNames = new Set();
+
+        for (const file of files) {
+            const encName = Buffer.from(file.originalname, 'latin1').toString('utf8');
+            let result;
+            try {
+                result = decryptFileWithName(file.buffer, encName, password);
+            } catch (decryptErr) {
+                return res.status(400).json({
+                    message: `Tệp "${encName}" không khớp mật khẩu giải mã hoặc bị hỏng. Vui lòng tách riêng các tệp có mật khẩu khác nhau.`
+                });
+            }
+            const entryName = getUniqueEntryName(usedNames, result.originalFilename);
+            zip.file(entryName, result.decryptedBuffer);
+        }
+
+        const zipBuffer = await zip.generateAsync({ type: 'nodebuffer' });
+        const zipFilename = 'escloud_decrypted.zip';
+        res.setHeader('Content-Type', 'application/zip');
+        res.setHeader('X-Filename', encodeURIComponent(zipFilename));
+        res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(zipFilename)}`);
+        return res.send(zipBuffer);
     } catch (err) {
-        return res.status(400).json({ message: 'Mật khẩu giải mã không chính xác hoặc file bị hỏng' });
+        return res.status(400).json({ message: 'Quá trình giải mã thất bại' });
     }
 });
 
-router.post('/encrypt-upload', verifyToken, upload.single('file'), async (req, res) => {
+router.post('/encrypt-upload', verifyToken, upload.array('files'), async (req, res) => {
     try {
         const { password } = req.body;
-        const file = req.file;
-        if (!file || !password) {
-            return res.status(400).json({ message: 'Vui lòng chọn file và nhập mật khẩu' });
+        const files = req.files;
+        if (!files || files.length === 0 || !password) {
+            return res.status(400).json({ message: 'Vui lòng chọn ít nhất một file và nhập mật khẩu' });
         }
-        const originalName = Buffer.from(file.originalname, 'latin1').toString('utf8');
-        if (originalName.toLowerCase().endsWith('.enc')) {
-            return res.status(400).json({ message: 'Không được phép tải lên file có định dạng .enc để mã hóa' });
+
+        for (const file of files) {
+            const originalName = Buffer.from(file.originalname, 'latin1').toString('utf8');
+            if (originalName.toLowerCase().endsWith('.enc')) {
+                return res.status(400).json({ message: 'Không được phép tải lên file có định dạng .enc để mã hóa' });
+            }
         }
-        const encryptedData = encryptBuffer(file.buffer, password);
-        const storedName = `${req.user.id}/${crypto.randomUUID()}.enc`;
 
-        await s3Client.send(new PutObjectCommand({
-            Bucket: process.env.AWS_S3_BUCKET,
-            Key: storedName,
-            Body: encryptedData,
-            ContentType: 'application/octet-stream'
-        }));
+        for (const file of files) {
+            const originalName = Buffer.from(file.originalname, 'latin1').toString('utf8');
+            const { encryptedBuffer, encryptedFilename } = encryptFileWithName(file.buffer, originalName, password);
+            const storedName = `${req.user.id}/${encryptedFilename}`;
 
-        await db.query(
-            'INSERT INTO `file` (user_id, original_name, stored_name, size) VALUES (?, ?, ?, ?)',
-            [req.user.id, originalName, storedName, file.size]
-        );
+            await s3Client.send(new PutObjectCommand({
+                Bucket: process.env.AWS_S3_BUCKET,
+                Key: storedName,
+                Body: encryptedBuffer,
+                ContentType: 'application/octet-stream'
+            }));
+
+            await db.query(
+                'INSERT INTO `file` (user_id, original_name, stored_name, size) VALUES (?, ?, ?, ?)',
+                [req.user.id, originalName, storedName, file.size]
+            );
+        }
 
         return res.status(201).json({ message: 'Mã hóa và lưu trữ trên hệ thống thành công' });
     } catch (err) {
