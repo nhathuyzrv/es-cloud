@@ -24,7 +24,7 @@ function decryptBuffer(encryptedBuffer, password) {
     return Buffer.concat([decipher.update(ciphertext), decipher.final()]);
 }
 
-function encryptFileWithName(buffer, originalName, password) {
+function encryptFile(buffer, originalName, password) {
     const salt = crypto.randomBytes(16);
     const key = crypto.scryptSync(password, salt, 32);
 
@@ -78,7 +78,7 @@ function verifyEncryptedFilename(saltBuffer, encryptedFilename, password) {
     return originalFilename;
 }
 
-function decryptFileWithName(encryptedBuffer, encryptedFilename, password) {
+function decryptFile(encryptedBuffer, encryptedFilename, password) {
     if (!encryptedBuffer || encryptedBuffer.length < 44) {
         throw new Error('INVALID_FILE');
     }
@@ -104,7 +104,7 @@ function decryptFileWithName(encryptedBuffer, encryptedFilename, password) {
 module.exports = {
     encryptBuffer,
     decryptBuffer,
-    encryptFileWithName,
+    encryptFile,
     verifyEncryptedFilename,
-    decryptFileWithName
+    decryptFile
 };

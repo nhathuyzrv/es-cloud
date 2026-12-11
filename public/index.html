@@ -47,12 +47,12 @@
                     <label class="label">Tệp tin cần mã hóa</label>
                     <div class="dropzone" id="dropzone-encrypt" data-zone="encrypt">
                         <input type="file" id="encrypt-file" class="hidden-input" multiple>
-                        <div class="dropzone-title">Kéo và thả nhiều tệp tin vào đây hoặc nhấn để chọn tệp</div>
+                        <div class="dropzone-title">Kéo và thả tệp tin vào đây hoặc nhấn để chọn tệp</div>
                     </div>
                     <div id="file-list-encrypt" class="selected-file-list"></div>
 
                     <label class="label">Mật khẩu mã hóa</label>
-                    <input type="password" id="encrypt-password" class="input" placeholder="Nhập mật khẩu" required>
+                    <input type="password" id="encrypt-password" class="input" placeholder="Nhập mật khẩu">
 
                     <div class="process-action-row">
                         <button type="submit" class="btn btn-primary btn-process" id="btn-submit-encrypt">
@@ -72,12 +72,12 @@
                     <label class="label">Tệp tin cần giải mã</label>
                     <div class="dropzone" id="dropzone-decrypt" data-zone="decrypt">
                         <input type="file" id="decrypt-file" class="hidden-input" accept=".enc" multiple>
-                        <div class="dropzone-title">Kéo và thả nhiều tệp tin '.enc' vào đây hoặc nhấn để chọn tệp</div>
+                        <div class="dropzone-title">Kéo và thả tệp tin '.enc' vào đây hoặc nhấn để chọn tệp</div>
                     </div>
                     <div id="file-list-decrypt" class="selected-file-list"></div>
 
                     <label class="label">Mật khẩu giải mã</label>
-                    <input type="password" id="decrypt-password" class="input" placeholder="Nhập mật khẩu" required>
+                    <input type="password" id="decrypt-password" class="input" placeholder="Nhập mật khẩu">
 
                     <div class="process-action-row">
                         <button type="submit" class="btn btn-primary btn-process" id="btn-submit-decrypt">
@@ -128,8 +128,7 @@
                         <div id="file-list-server-upload" class="selected-file-list"></div>
 
                         <label class="label">Mật khẩu mã hóa</label>
-                        <input type="password" id="server-upload-password" class="input" placeholder="Nhập mật khẩu"
-                            required>
+                        <input type="password" id="server-upload-password" class="input" placeholder="Nhập mật khẩu">
 
                         <div class="process-action-row">
                             <button type="submit" class="btn btn-primary btn-process" id="btn-submit-server-upload">

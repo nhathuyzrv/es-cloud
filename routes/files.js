@@ -8,9 +8,9 @@ const s3Client = require('../config/s3');
 const verifyToken = require('../middleware/auth');
 const {
     decryptBuffer,
-    encryptFileWithName,
+    encryptFile,
     verifyEncryptedFilename,
-    decryptFileWithName
+    decryptFile
 } = require('../utils/crypto');
 
 const router = express.Router();
@@ -93,7 +93,7 @@ router.post('/encrypt-download', upload.array('files'), async (req, res) => {
         if (files.length === 1) {
             const file = files[0];
             const originalName = Buffer.from(file.originalname, 'latin1').toString('utf8');
-            const { encryptedBuffer, encryptedFilename } = encryptFileWithName(file.buffer, originalName, password);
+            const { encryptedBuffer, encryptedFilename } = encryptFile(file.buffer, originalName, password);
             res.setHeader('Content-Type', 'application/octet-stream');
             res.setHeader('X-Filename', encodeURIComponent(encryptedFilename));
             res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(encryptedFilename)}`);
@@ -105,7 +105,7 @@ router.post('/encrypt-download', upload.array('files'), async (req, res) => {
 
         for (const file of files) {
             const originalName = Buffer.from(file.originalname, 'latin1').toString('utf8');
-            const { encryptedBuffer, encryptedFilename } = encryptFileWithName(file.buffer, originalName, password);
+            const { encryptedBuffer, encryptedFilename } = encryptFile(file.buffer, originalName, password);
             const entryName = getUniqueEntryName(usedNames, encryptedFilename);
             zip.file(entryName, encryptedBuffer);
         }
@@ -140,7 +140,7 @@ router.post('/decrypt-download', upload.array('files'), async (req, res) => {
             const file = files[0];
             const encName = Buffer.from(file.originalname, 'latin1').toString('utf8');
             try {
-                const { decryptedBuffer, originalFilename } = decryptFileWithName(file.buffer, encName, password);
+                const { decryptedBuffer, originalFilename } = decryptFile(file.buffer, encName, password);
                 res.setHeader('Content-Type', 'application/octet-stream');
                 res.setHeader('X-Filename', encodeURIComponent(originalFilename));
                 res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(originalFilename)}`);
@@ -157,7 +157,7 @@ router.post('/decrypt-download', upload.array('files'), async (req, res) => {
             const encName = Buffer.from(file.originalname, 'latin1').toString('utf8');
             let result;
             try {
-                result = decryptFileWithName(file.buffer, encName, password);
+                result = decryptFile(file.buffer, encName, password);
             } catch (decryptErr) {
                 return res.status(400).json({
                     message: `Tệp "${encName}" không khớp mật khẩu giải mã hoặc bị hỏng. Vui lòng tách riêng các tệp có mật khẩu khác nhau.`
@@ -195,7 +195,7 @@ router.post('/encrypt-upload', verifyToken, upload.array('files'), async (req, r
 
         for (const file of files) {
             const originalName = Buffer.from(file.originalname, 'latin1').toString('utf8');
-            const { encryptedBuffer, encryptedFilename } = encryptFileWithName(file.buffer, originalName, password);
+            const { encryptedBuffer, encryptedFilename } = encryptFile(file.buffer, originalName, password);
             const storedName = `${req.user.id}/${encryptedFilename}`;
 
             await s3Client.send(new PutObjectCommand({
