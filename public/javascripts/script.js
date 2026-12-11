@@ -473,29 +473,31 @@ function submitFilesWithProgress(options) {
 
     xhr.onload = async () => {
         clearInterval(job.timer);
-        setButtonProcessing(zoneKey, true, 100);
 
-        setTimeout(async () => {
-            state.activeJobs[zoneKey] = null;
-            setButtonProcessing(zoneKey, false, 0);
-
-            if (xhr.status >= 200 && xhr.status < 300) {
+        if (xhr.status >= 200 && xhr.status < 300) {
+            setButtonProcessing(zoneKey, true, 100);
+            setTimeout(() => {
+                state.activeJobs[zoneKey] = null;
+                setButtonProcessing(zoneKey, false, 0);
                 onSuccess(xhr);
-            } else {
-                let errMessage = 'Thao tác thất bại';
-                try {
-                    if (responseType === 'blob' && xhr.response instanceof Blob) {
-                        const text = await xhr.response.text();
-                        const parsed = JSON.parse(text);
-                        errMessage = parsed.message || errMessage;
-                    } else if (xhr.responseText) {
-                        const parsed = JSON.parse(xhr.responseText);
-                        errMessage = parsed.message || errMessage;
-                    }
-                } catch (err) { }
-                showToast(errMessage, 'error');
+            }, 180);
+            return;
+        }
+
+        state.activeJobs[zoneKey] = null;
+        setButtonProcessing(zoneKey, false, 0);
+        let errMessage = 'Thao tác thất bại';
+        try {
+            if (responseType === 'blob' && xhr.response instanceof Blob) {
+                const text = await xhr.response.text();
+                const parsed = JSON.parse(text);
+                errMessage = parsed.message || errMessage;
+            } else if (xhr.responseText) {
+                const parsed = JSON.parse(xhr.responseText);
+                errMessage = parsed.message || errMessage;
             }
-        }, 180);
+        } catch (err) { }
+        showToast(errMessage, 'error');
     };
 
     xhr.onerror = () => {
@@ -561,7 +563,16 @@ document.getElementById('form-encrypt').addEventListener('submit', (e) => {
     });
 });
 
-document.getElementById('form-decrypt').addEventListener('submit', (e) => {
+async function extractFileSaltHex(file) {
+    if (file.size < 16) {
+        return null;
+    }
+    const headerBuffer = await file.slice(0, 16).arrayBuffer();
+    const bytes = new Uint8Array(headerBuffer);
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+document.getElementById('form-decrypt').addEventListener('submit', async (e) => {
     e.preventDefault();
     if (state.activeJobs.decrypt) return;
 
@@ -576,6 +587,41 @@ document.getElementById('form-decrypt').addEventListener('submit', (e) => {
         showToast('Vui lòng đợi các tệp tin tải lên hoàn tất', 'warning');
         return;
     }
+
+    const submitBtn = document.getElementById('btn-submit-decrypt');
+    submitBtn.disabled = true;
+
+    try {
+        const verifyPayload = [];
+        for (const entry of entries) {
+            const saltHex = await extractFileSaltHex(entry.file);
+            if (!saltHex) {
+                submitBtn.disabled = false;
+                showToast(`Tệp "${entry.file.name}" không hợp lệ hoặc bị hỏng`, 'error');
+                return;
+            }
+            verifyPayload.push({ name: entry.file.name, salt: saltHex });
+        }
+
+        const verifyRes = await fetch('/api/files/verify-decrypt', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ password, files: verifyPayload })
+        });
+        const verifyData = await verifyRes.json();
+
+        if (!verifyRes.ok) {
+            submitBtn.disabled = false;
+            showToast(verifyData.message || 'Mật khẩu giải mã không chính xác', 'error');
+            return;
+        }
+    } catch (err) {
+        submitBtn.disabled = false;
+        showToast('Lỗi kết nối tới máy chủ khi kiểm tra mật khẩu', 'error');
+        return;
+    }
+
+    submitBtn.disabled = false;
 
     const formData = new FormData();
     entries.forEach((entry) => formData.append('files', entry.file));

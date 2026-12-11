@@ -9,6 +9,7 @@ const verifyToken = require('../middleware/auth');
 const {
     decryptBuffer,
     encryptFileWithName,
+    verifyEncryptedFilename,
     decryptFileWithName
 } = require('../utils/crypto');
 
@@ -40,6 +41,39 @@ function getUniqueEntryName(usedNames, desiredName) {
     usedNames.add(candidate);
     return candidate;
 }
+
+router.post('/verify-decrypt', (req, res) => {
+    try {
+        const { password, files } = req.body;
+        if (!password || !Array.isArray(files) || files.length === 0) {
+            return res.status(400).json({ message: 'Vui lòng chọn ít nhất một file .enc và nhập mật khẩu' });
+        }
+
+        for (const item of files) {
+            if (!item || typeof item.name !== 'string' || typeof item.salt !== 'string') {
+                return res.status(400).json({ message: 'Dữ liệu kiểm tra không hợp lệ' });
+            }
+            if (!item.name.toLowerCase().endsWith('.enc')) {
+                return res.status(400).json({ message: 'Chỉ chấp nhận file có định dạng .enc để giải mã' });
+            }
+            const saltBuffer = Buffer.from(item.salt, 'hex');
+            try {
+                verifyEncryptedFilename(saltBuffer, item.name, password);
+            } catch (err) {
+                if (files.length === 1) {
+                    return res.status(400).json({ message: 'Mật khẩu giải mã không chính xác hoặc file bị hỏng' });
+                }
+                return res.status(400).json({
+                    message: `Tệp "${item.name}" không khớp mật khẩu giải mã hoặc bị hỏng. Vui lòng tách riêng các tệp có mật khẩu khác nhau.`
+                });
+            }
+        }
+
+        return res.json({ valid: true });
+    } catch (err) {
+        return res.status(400).json({ message: 'Không thể xác thực mật khẩu giải mã' });
+    }
+});
 
 router.post('/encrypt-download', upload.array('files'), async (req, res) => {
     try {
@@ -112,7 +146,7 @@ router.post('/decrypt-download', upload.array('files'), async (req, res) => {
                 res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(originalFilename)}`);
                 return res.send(decryptedBuffer);
             } catch (decryptErr) {
-                return res.status(400).json({ message: 'Mật khẩu giải mã không chính xác hoặc file bị hỏng' });
+                return res.status(400).json({ message: 'Mật khẩu giải mã không chính xác hoặc tên/nội dung file bị hỏng' });
             }
         }
 

@@ -47,6 +47,37 @@ function encryptFileWithName(buffer, originalName, password) {
     return { encryptedBuffer, encryptedFilename };
 }
 
+function verifyEncryptedFilename(saltBuffer, encryptedFilename, password) {
+    if (!saltBuffer || saltBuffer.length !== 16) {
+        throw new Error('INVALID_SALT');
+    }
+    if (!encryptedFilename || !encryptedFilename.toLowerCase().endsWith('.enc')) {
+        throw new Error('INVALID_FILENAME');
+    }
+
+    const encodedName = encryptedFilename.slice(0, -4);
+    const namePayload = Buffer.from(encodedName, 'base64url');
+    if (namePayload.length < 28) {
+        throw new Error('INVALID_FILENAME');
+    }
+
+    const key = crypto.scryptSync(password, saltBuffer, 32);
+    const nameIv = namePayload.subarray(0, 12);
+    const nameAuthTag = namePayload.subarray(12, 28);
+    const encryptedNameBytes = namePayload.subarray(28);
+
+    const nameDecipher = crypto.createDecipheriv('aes-256-gcm', key, nameIv);
+    nameDecipher.setAuthTag(nameAuthTag);
+    const decryptedNameBytes = Buffer.concat([nameDecipher.update(encryptedNameBytes), nameDecipher.final()]);
+    const originalFilename = decryptedNameBytes.toString('utf8');
+
+    if (!originalFilename) {
+        throw new Error('INVALID_FILENAME');
+    }
+
+    return originalFilename;
+}
+
 function decryptFileWithName(encryptedBuffer, encryptedFilename, password) {
     if (!encryptedBuffer || encryptedBuffer.length < 44) {
         throw new Error('INVALID_FILE');
@@ -65,24 +96,7 @@ function decryptFileWithName(encryptedBuffer, encryptedFilename, password) {
     fileDecipher.setAuthTag(fileAuthTag);
     const decryptedBuffer = Buffer.concat([fileDecipher.update(ciphertext), fileDecipher.final()]);
 
-    const encodedName = encryptedFilename.slice(0, -4);
-    const namePayload = Buffer.from(encodedName, 'base64url');
-    if (namePayload.length < 28) {
-        throw new Error('INVALID_FILENAME');
-    }
-
-    const nameIv = namePayload.subarray(0, 12);
-    const nameAuthTag = namePayload.subarray(12, 28);
-    const encryptedNameBytes = namePayload.subarray(28);
-
-    const nameDecipher = crypto.createDecipheriv('aes-256-gcm', key, nameIv);
-    nameDecipher.setAuthTag(nameAuthTag);
-    const decryptedNameBytes = Buffer.concat([nameDecipher.update(encryptedNameBytes), nameDecipher.final()]);
-    const originalFilename = decryptedNameBytes.toString('utf8');
-
-    if (!originalFilename) {
-        throw new Error('INVALID_FILENAME');
-    }
+    const originalFilename = verifyEncryptedFilename(salt, encryptedFilename, password);
 
     return { decryptedBuffer, originalFilename };
 }
@@ -91,5 +105,6 @@ module.exports = {
     encryptBuffer,
     decryptBuffer,
     encryptFileWithName,
+    verifyEncryptedFilename,
     decryptFileWithName
 };
