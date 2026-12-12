@@ -11,10 +11,28 @@
 <body>
     <div id="toast-container" class="toast-container"></div>
 
+    <header class="mobile-header">
+        <button type="button" class="mobile-menu-btn" id="btn-mobile-menu" aria-label="Mở menu điều hướng"
+            aria-expanded="false" aria-controls="sidebar">
+            <span></span>
+            <span></span>
+            <span></span>
+        </button>
+        <div class="mobile-brand">ESCloud</div>
+    </header>
+
+    <div class="sidebar-backdrop" id="sidebar-backdrop" aria-hidden="true"></div>
+
     <div class="layout">
-        <aside class="sidebar">
+        <aside class="sidebar" id="sidebar">
             <div class="sidebar-top">
-                <div class="brand">ESCloud</div>
+                <div class="sidebar-header">
+                    <div class="brand">ESCloud</div>
+                    <button type="button" class="btn-close-sidebar" id="btn-close-sidebar" aria-label="Đóng menu">
+                        <span></span>
+                        <span></span>
+                    </button>
+                </div>
                 <nav class="nav-list">
                     <button type="button" class="nav-item active" data-target="encrypt">Mã hóa</button>
                     <button type="button" class="nav-item" data-target="decrypt">Giải mã</button>
@@ -42,7 +60,7 @@
         <main class="main-content">
             <section id="view-encrypt" class="panel">
                 <h2 class="panel-title">Mã hóa file</h2>
-                <p class="panel-desc">Kéo thả hoặc chọn tệp tin và nhập mật khẩu để mã hóa </p>
+                <p class="panel-desc">Kéo thả hoặc chọn tệp tin và nhập mật khẩu để mã hóa</p>
                 <form id="form-encrypt" class="form-group">
                     <label class="label">Tệp tin cần mã hóa</label>
                     <div class="dropzone" id="dropzone-encrypt" data-zone="encrypt">

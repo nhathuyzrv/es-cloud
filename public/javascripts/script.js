@@ -16,6 +16,12 @@ const state = {
 };
 
 const toastContainer = document.getElementById('toast-container');
+const sidebar = document.getElementById('sidebar');
+const sidebarBackdrop = document.getElementById('sidebar-backdrop');
+const btnMobileMenu = document.getElementById('btn-mobile-menu');
+const btnCloseSidebar = document.getElementById('btn-close-sidebar');
+const mobileMediaQuery = window.matchMedia('(max-width: 768px)');
+
 const navItems = document.querySelectorAll('.nav-item');
 const navMyFiles = document.getElementById('nav-my-files');
 const authGuestBox = document.getElementById('auth-guest-box');
@@ -32,6 +38,64 @@ const viewMyFiles = document.getElementById('view-my-files');
 const listContainer = document.getElementById('my-files-list-container');
 const uploadContainer = document.getElementById('my-files-upload-container');
 const filesTbody = document.getElementById('files-tbody');
+
+function openMobileSidebar() {
+    if (!mobileMediaQuery.matches) return;
+    sidebar.classList.add('is-open');
+    sidebarBackdrop.classList.add('is-open');
+    document.body.classList.add('sidebar-open');
+    btnMobileMenu.setAttribute('aria-expanded', 'true');
+}
+
+function closeMobileSidebar() {
+    if (!sidebar.classList.contains('is-open')) return;
+    sidebar.classList.remove('is-open');
+    sidebarBackdrop.classList.remove('is-open');
+    document.body.classList.remove('sidebar-open');
+    btnMobileMenu.setAttribute('aria-expanded', 'false');
+    toggleUserDropdown(true);
+}
+
+btnMobileMenu.addEventListener('click', () => {
+    if (sidebar.classList.contains('is-open')) {
+        closeMobileSidebar();
+    } else {
+        openMobileSidebar();
+    }
+});
+
+btnCloseSidebar.addEventListener('click', closeMobileSidebar);
+sidebarBackdrop.addEventListener('click', closeMobileSidebar);
+
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+        closeMobileSidebar();
+    }
+});
+
+mobileMediaQuery.addEventListener('change', (e) => {
+    if (!e.matches) {
+        closeMobileSidebar();
+    }
+});
+
+let touchStartX = 0;
+let touchStartY = 0;
+
+sidebar.addEventListener('touchstart', (e) => {
+    if (!sidebar.classList.contains('is-open')) return;
+    touchStartX = e.touches[0].clientX;
+    touchStartY = e.touches[0].clientY;
+}, { passive: true });
+
+sidebar.addEventListener('touchend', (e) => {
+    if (!sidebar.classList.contains('is-open')) return;
+    const deltaX = e.changedTouches[0].clientX - touchStartX;
+    const deltaY = e.changedTouches[0].clientY - touchStartY;
+    if (deltaX < -55 && Math.abs(deltaX) > Math.abs(deltaY)) {
+        closeMobileSidebar();
+    }
+}, { passive: true });
 
 function showToast(message, type) {
     while (toastContainer.children.length >= 3) {
@@ -133,6 +197,7 @@ function switchTab(target) {
 navItems.forEach((item) => {
     item.addEventListener('click', () => {
         switchTab(item.getAttribute('data-target'));
+        closeMobileSidebar();
     });
 });
 
@@ -154,10 +219,17 @@ function syncAuthUI() {
     }
 }
 
-document.getElementById('btn-open-login').addEventListener('click', () => openModal('modal-login'));
-document.getElementById('btn-open-register').addEventListener('click', () => openModal('modal-register'));
+document.getElementById('btn-open-login').addEventListener('click', () => {
+    closeMobileSidebar();
+    openModal('modal-login');
+});
+document.getElementById('btn-open-register').addEventListener('click', () => {
+    closeMobileSidebar();
+    openModal('modal-register');
+});
 document.getElementById('btn-open-logout').addEventListener('click', () => {
     toggleUserDropdown(true);
+    closeMobileSidebar();
     openModal('modal-logout');
 });
 
@@ -709,6 +781,7 @@ async function loadMyFiles() {
 
     if (files.length === 0) {
         const emptyRow = document.createElement('tr');
+        emptyRow.className = 'empty-row';
         const emptyCell = document.createElement('td');
         emptyCell.colSpan = 5;
         emptyCell.textContent = 'Chưa có tệp tin nào được lưu trữ.';
@@ -721,18 +794,26 @@ async function loadMyFiles() {
         const tr = document.createElement('tr');
 
         const tdIndex = document.createElement('td');
+        tdIndex.className = 'col-index';
+        tdIndex.setAttribute('data-label', 'STT');
         tdIndex.textContent = String(index + 1);
 
         const tdName = document.createElement('td');
+        tdName.className = 'col-name';
+        tdName.setAttribute('data-label', 'Tên file');
         tdName.textContent = item.original_name;
 
         const tdDate = document.createElement('td');
+        tdDate.setAttribute('data-label', 'Ngày upload');
         tdDate.textContent = formatDate(item.created_at);
 
         const tdSize = document.createElement('td');
+        tdSize.setAttribute('data-label', 'Dung lượng');
         tdSize.textContent = formatBytes(item.size);
 
         const tdActions = document.createElement('td');
+        tdActions.className = 'col-actions';
+        tdActions.setAttribute('data-label', 'Thao tác');
         const actionWrap = document.createElement('div');
         actionWrap.className = 'action-group';
 
